@@ -25,18 +25,18 @@ uGMRT     : Band 3, Band 4, Band 5
 Usage
 -----
     # Full sweep (train + calibration) for all bands:
-    pixi run -e gpu python scripts/sweep_bands.py --config config_a100_lrtest.yaml
+    pixi run -e gpu python scripts/sweep_bands.py --config config_a100.yaml
 
     # Selected bands only:
-    pixi run -e gpu python scripts/sweep_bands.py --config config_a100_lrtest.yaml \
+    pixi run -e gpu python scripts/sweep_bands.py --config config_a100.yaml \
         --bands vla_p vla_l meerkat_uhf ugmrt_band3
 
     # Skip training (re-run calibration on existing models):
-    pixi run -e gpu python scripts/sweep_bands.py --config config_a100_lrtest.yaml \
+    pixi run -e gpu python scripts/sweep_bands.py --config config_a100.yaml \
         --skip-train
 
     # Include SBC rank histograms (slow, ~20 min per band):
-    pixi run -e gpu python scripts/sweep_bands.py --config config_a100_lrtest.yaml --sbc
+    pixi run -e gpu python scripts/sweep_bands.py --config config_a100.yaml --sbc
 
 The sweep uses --freq-file and --save-dir CLI overrides on vroom-sbi train,
 online_probe, and sbc — no per-band config files are generated.
@@ -120,25 +120,28 @@ def step_train(
     save_dir: str,
     device: str,
     n_components_range,
+    model_types: list[str],
 ) -> bool:
-    """Train N=1..max for one band. Returns True if all succeeded."""
+    """Train N=1..max for every model type in one band. Returns True if all succeeded."""
     ok = True
-    for n in n_components_range:
-        log = Path(save_dir) / "train_logs" / f"train_{band_key}_n{n}.log"
-        ret = run(
-            [
-                "vroom-sbi", "train",
-                "--config", config_path,
-                "--device", device,
-                "--freq-file", freq_file,
-                "--save-dir", save_dir,
-                "--n-components", str(n),
-            ],
-            log_path=log,
-        )
-        if ret != 0:
-            print(f"  [ERROR] training failed for {band_key} N={n} (exit {ret})", flush=True)
-            ok = False
+    for model_type in model_types:
+        for n in n_components_range:
+            log = Path(save_dir) / "train_logs" / f"train_{band_key}_{model_type}_n{n}.log"
+            ret = run(
+                [
+                    "vroom-sbi", "train",
+                    "--config", config_path,
+                    "--device", device,
+                    "--freq-file", freq_file,
+                    "--save-dir", save_dir,
+                    "--model-type", model_type,
+                    "--n-components", str(n),
+                ],
+                log_path=log,
+            )
+            if ret != 0:
+                print(f"  [ERROR] training failed for {band_key} {model_type} N={n} (exit {ret})", flush=True)
+                ok = False
     # --n-components skips the classifier; train it once per band (runs only if use_classifier is true)
     ret = run(
         [
@@ -305,7 +308,7 @@ def step_sbc(
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--config", default="config_a100_lrtest.yaml",
+    ap.add_argument("--config", default="config_a100.yaml",
                     help="Base config YAML (freq_file and save_dir are overridden per band)")
     ap.add_argument("--bands", nargs="+", default=None,
                     help="Band keys to run (default: all). Available: " + ", ".join(BANDS))
@@ -333,12 +336,14 @@ def main():
     with open(args.config) as fh:
         base_cfg = yaml.safe_load(fh)
     base_save_dir = base_cfg.get("training", {}).get("save_dir", "models_sweep")
+    model_types = base_cfg["physics"]["model_types"]
 
     print(f"\n{'='*60}")
     print(f"vroom-sbi band sweep")
     print(f"  base config : {args.config}")
     print(f"  base save   : {base_save_dir}")
     print(f"  bands       : {band_keys}")
+    print(f"  model types : {model_types}")
     print(f"  train       : {not args.skip_train}")
     print(f"  calibration : {not args.skip_calibration}  (coverage + TARP + PPC)")
     print(f"  sbc         : {args.sbc}")
@@ -358,7 +363,7 @@ def main():
         if not args.skip_train:
             step_train(
                 band_key, freq_file, args.config, save_dir,
-                args.device, N_COMPONENTS_RANGE,
+                args.device, N_COMPONENTS_RANGE, model_types,
             )
 
         # Calibration suite: coverage probe + TARP + PPC + plot

@@ -18,6 +18,9 @@ def train_command(args):
         config.freq_file = args.freq_file
     if args.save_dir:
         config.training.save_dir = args.save_dir
+        # keep resume checkpoints per save dir so bands do not share them
+        if config.training.checkpoint_dir:
+            config.training.checkpoint_dir = f"{args.save_dir}/checkpoints"
 
     # Single-model mode: train one (model_type, N) posterior. Lets several
     # models run as separate processes (e.g. one per GPU).
