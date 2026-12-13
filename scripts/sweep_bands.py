@@ -139,6 +139,21 @@ def step_train(
         if ret != 0:
             print(f"  [ERROR] training failed for {band_key} N={n} (exit {ret})", flush=True)
             ok = False
+    # --n-components skips the classifier; train it once per band (runs only if use_classifier is true)
+    ret = run(
+        [
+            "vroom-sbi", "train",
+            "--config", config_path,
+            "--device", device,
+            "--freq-file", freq_file,
+            "--save-dir", save_dir,
+            "--classifier-only",
+        ],
+        log_path=Path(save_dir) / "train_logs" / f"train_{band_key}_classifier.log",
+    )
+    if ret != 0:
+        print(f"  [ERROR] classifier training failed for {band_key} (exit {ret})", flush=True)
+        ok = False
     return ok
 
 

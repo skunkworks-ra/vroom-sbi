@@ -107,7 +107,7 @@ training:
 model_selection:
   min_components: 1       # Minimum components to train
   max_components: 5       # Maximum components to train
-  use_classifier: false   # Train classifier for model selection
+  use_classifier: true    # Train classifier for model selection
   classifier_only: false  # Skip posterior training (requires existing simulations)
 
 # =============================================================================
