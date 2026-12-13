@@ -93,6 +93,7 @@ class ClassifierTrainer:
         val_loader: DataLoader,
         n_epochs: int | None = None,
         verbose: bool = True,
+        save_path: str | None = None,
     ) -> dict[str, list[float]]:
         """
         Train the classifier.
@@ -175,6 +176,8 @@ class ClassifierTrainer:
                 self.best_state = {
                     k: v.cpu().clone() for k, v in self.model.state_dict().items()
                 }
+                if save_path is not None:
+                    self.save(save_path)  # best to disk now, survives a kill
 
             if verbose:
                 logger.info(
@@ -401,15 +404,16 @@ def train_classifier(
         device=device,
     )
 
+    trainer.class_to_label = class_to_label
+    save_path = output_dir / "classifier.pt"
+
     # Train
-    history = trainer.train(train_loader, val_loader)
+    history = trainer.train(train_loader, val_loader, save_path=str(save_path))
 
     # Evaluate
     eval_results = trainer.evaluate(val_loader)
 
     # Save
-    trainer.class_to_label = class_to_label
-    save_path = output_dir / "classifier.pt"
     trainer.save(str(save_path))
 
     # Save training plot
